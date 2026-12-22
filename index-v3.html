@@ -1,0 +1,1608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AirClone P2P — Consola Web</title>
+  <!-- PeerJS para conexión P2P WebRTC gratuita y QRCode.js para el código QR -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+      --purple: #a855f7;
+      --pink: #ec4899;
+      --orange: #f97316;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100%;
+    }
+
+    /* Evitar scroll accidental en el mando móvil */
+    body.controller-active {
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .hidden { display: none !important; }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-light);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    }
+
+    h1, h2, h3 { margin-top: 0; }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: white;
+      background: var(--accent);
+      transition: transform 0.1s ease, opacity 0.15s ease, filter 0.15s ease;
+    }
+    button:active { transform: scale(0.96); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: var(--panel-light); }
+    button.success { background: var(--green); }
+    button.danger { background: var(--red); }
+    button.warning { background: var(--yellow); color: #0f172a; }
+    button.purple { background: var(--purple); }
+    button.pink { background: var(--pink); }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--panel-light);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 1rem;
+      margin-bottom: 10px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: var(--panel-light);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+    .badge.warn { background: rgba(234, 179, 8, 0.2); color: #facc15; }
+    .badge.err { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+
+    .landing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .host-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .host-layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 920px) {
+      .host-layout { grid-template-columns: 1fr; }
+    }
+
+    #qrcode {
+      background: white;
+      padding: 12px;
+      border-radius: 12px;
+      width: fit-content;
+      margin: 12px auto;
+    }
+
+    .room-code {
+      font-size: 2.2rem;
+      font-weight: 900;
+      letter-spacing: 6px;
+      text-align: center;
+      color: var(--accent);
+      margin: 6px 0;
+    }
+
+    .player-list {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0 0;
+    }
+    .player-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      background: #0b1220;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      font-size: 0.92rem;
+    }
+    .color-dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+      border: 1px solid rgba(255,255,255,0.45);
+    }
+
+    /* Canvases */
+    #pong-canvas {
+      width: 100%;
+      max-width: 740px;
+      aspect-ratio: 16 / 10;
+      background: #020617;
+      border: 2px solid var(--panel-light);
+      border-radius: 12px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .game-canvas-box {
+      width: 100%;
+      max-width: 680px;
+      aspect-ratio: 4 / 3;
+      background: #020617;
+      border: 2px solid var(--panel-light);
+      border-radius: 16px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .party-layout {
+      display: grid;
+      grid-template-columns: 1fr 220px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 800px) {
+      .party-layout { grid-template-columns: 1fr; }
+    }
+
+    .party-scoreboard {
+      background: #0b1220;
+      border: 1px solid var(--panel-light);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: left;
+    }
+    .party-score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.9rem;
+    }
+    .party-score-row:last-child { border-bottom: none; }
+
+    /* Trivia */
+    .trivia-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .opt-box {
+      padding: 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      border: 2px solid transparent;
+    }
+    .opt-A { background: rgba(239, 68, 68, 0.2); border-color: var(--red); }
+    .opt-B { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); }
+    .opt-C { background: rgba(234, 179, 8, 0.2); border-color: var(--yellow); }
+    .opt-D { background: rgba(34, 197, 94, 0.2); border-color: var(--green); }
+    .opt-correct { box-shadow: 0 0 0 4px #ffffff; transform: scale(1.02); }
+
+    .podium {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .podium-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #0b1220;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    /* Controller Mobile UI */
+    #controller-view {
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    .ctrl-pad-pong {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ctrl-btn-big {
+      flex: 1;
+      font-size: 2rem;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    /* Mando: Cruceta / D-Pad + Acción (Cometa Caos / Arena) */
+    .ctrl-pad-dpad {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr 1.15fr;
+      gap: 10px;
+      touch-action: none;
+    }
+    .dpad-btn {
+      border-radius: 18px;
+      font-size: 1.8rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 2px;
+      background: var(--panel-light);
+      border: 2px solid rgba(255,255,255,0.16);
+      touch-action: none;
+    }
+    .dpad-btn.active-press {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: #ffffff;
+      transform: scale(0.95);
+    }
+    .dpad-up { grid-column: 2; grid-row: 1; }
+    .dpad-left { grid-column: 1; grid-row: 2; }
+    .dpad-center {
+      grid-column: 2; grid-row: 2;
+      background: #0b1220;
+      color: var(--muted);
+      font-size: 0.78rem;
+      pointer-events: none;
+    }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+    .dpad-down { grid-column: 2; grid-row: 3; }
+    .dpad-action {
+      grid-column: 1 / span 3;
+      grid-row: 3;
+      background: linear-gradient(135deg, #ec4899, #f97316);
+      font-size: 1.65rem;
+    }
+    /* En modo Arena, la fila 3 tiene cruceta abajo y acción en layout especial */
+    .ctrl-pad-arena {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1.1fr;
+      gap: 12px;
+      touch-action: none;
+    }
+    .ctrl-arena-btn {
+      font-size: 1.65rem;
+      font-weight: 900;
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      touch-action: none;
+      border: 2px solid rgba(255,255,255,0.18);
+    }
+    .ctrl-arena-btn.active-press {
+      transform: scale(0.95);
+      filter: brightness(1.25);
+      border-color: #ffffff;
+    }
+    .btn-arena-left { background: var(--accent); }
+    .btn-arena-right { background: var(--purple); }
+    .btn-arena-turbo {
+      grid-column: span 2;
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      font-size: 2rem;
+    }
+
+    /* Mando: Touchpad / Pantalla táctil para Caza de Gemas */
+    .ctrl-touchpad {
+      flex: 1;
+      background: radial-gradient(circle at center, rgba(56,189,248,0.18), rgba(15,23,42,0.95));
+      border: 2px dashed rgba(56,189,248,0.6);
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      position: relative;
+      touch-action: none;
+    }
+    .touch-knob {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: rgba(56,189,248,0.35);
+      border: 3px solid #ffffff;
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      display: none;
+    }
+
+    .ctrl-pad-trivia {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 12px;
+    }
+    .ctrl-trivia-btn {
+      font-size: 2.2rem;
+      border-radius: 18px;
+      font-weight: 900;
+    }
+    .btn-A { background: var(--red); }
+    .btn-B { background: var(--accent); }
+    .btn-C { background: var(--yellow); color: #0f172a; }
+    .btn-D { background: var(--green); }
+    .ctrl-trivia-btn.selected {
+      outline: 5px solid white;
+      transform: scale(0.97);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= VISTA 1: SELECTOR DE MODO ================= -->
+  <div id="landing-view" class="container">
+    <div class="card" style="text-align: center;">
+      <h1>AirClone P2P</h1>
+      <p style="color: var(--muted); max-width: 640px; margin: 0 auto;">
+        Consola web multijugador P2P con WebRTC (PeerJS), audio retro Web Audio API y mandos adaptativos. Sin anuncios ni backend propio.
+      </p>
+      <div class="landing-grid">
+        <div class="card">
+          <h2>Modo Pantalla (Host)</h2>
+          <p style="color: var(--muted);">Ábrelo en tu PC o TV. Genera el código QR y ejecuta los juegos.</p>
+          <button onclick="startHostMode()" style="width: 100%;">Crear Sala</button>
+        </div>
+        <div class="card">
+          <h2>Modo Mando (Móvil)</h2>
+          <p style="color: var(--muted);">Ábrelo en tu celular para unirte con un código de 4 letras.</p>
+          <button onclick="openControllerSetup()" class="success" style="width: 100%;">Unirse a una Sala</button>
+        </div>
+      </div>
+      <div style="margin-top: 20px;">
+        <button onclick="openLocalTest()" class="secondary">Probar localmente (Abrir Pantalla + Mando)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= VISTA 2: HOST (PANTALLA) ================= -->
+  <div id="host-view" class="container hidden">
+    <div class="host-header card">
+      <div>
+        <h2 style="margin: 0;">Sala AirClone P2P</h2>
+        <span id="host-conn-status" class="badge warn">Conectando red P2P...</span>
+      </div>
+      <div class="tabs" style="margin: 0;">
+        <button onclick="switchGame('lobby')" class="secondary">Lobby</button>
+        <button onclick="switchGame('pong')">Pong</button>
+        <button onclick="switchGame('trivia')" class="warning">Trivia</button>
+        <button onclick="switchGame('arena')" class="purple">Arena Choque</button>
+        <button onclick="switchGame('gems')" class="success">Caza de Gemas</button>
+        <button onclick="switchGame('comet')" class="pink">Cometa Caos</button>
+        <button id="btn-sound-toggle" onclick="toggleSound()" class="secondary">🔊 SFX ON</button>
+      </div>
+    </div>
+
+    <div class="host-layout">
+      <!-- Panel Lateral: Código, QR y Jugadores -->
+      <aside class="card">
+        <div style="text-align: center;">
+          <div style="font-size: 0.85rem; color: var(--muted);">CÓDIGO DE SALA</div>
+          <div id="room-code-display" class="room-code">----</div>
+          <div id="qrcode"></div>
+          <p style="font-size: 0.8rem; color: var(--muted); word-break: break-all;" id="join-url-display"></p>
+          <button onclick="openControllerTab()" class="secondary" style="width: 100%; font-size: 0.85rem;">+ Abrir Mando de Prueba</button>
+        </div>
+        <hr style="border-color: var(--panel-light); margin: 16px 0;" />
+        <h3>Jugadores (<span id="player-count">0</span>)</h3>
+        <ul id="player-list" class="player-list">
+          <li style="color: var(--muted); font-size: 0.9rem;">Esperando jugadores...</li>
+        </ul>
+      </aside>
+
+      <!-- Área Principal de Juego -->
+      <main class="card">
+        <!-- LOBBY -->
+        <section id="host-lobby">
+          <h2>Lobby Principal</h2>
+          <p style="color: var(--muted);">
+            Escanea el QR con tu celular o ingresa el código de sala. Cada juego cambia automáticamente la interfaz del mando.
+          </p>
+          <div class="landing-grid">
+            <div class="card">
+              <h3>Pong Multijugador</h3>
+              <p style="color: var(--muted);">Clásico 2 jugadores con espectadores.</p>
+              <button onclick="switchGame('pong')">Jugar Pong</button>
+            </div>
+            <div class="card">
+              <h3>Trivia de Fiesta</h3>
+              <p style="color: var(--muted);">Preguntas rápidas, temporizador y podio.</p>
+              <button onclick="switchGame('trivia')" class="warning">Jugar Trivia</button>
+            </div>
+            <div class="card">
+              <h3>💥 Arena de Choque</h3>
+              <p style="color: var(--muted);">2–8 jugadores. Arena circular, turbo, rebotes y 60s.</p>
+              <button onclick="switchGame('arena')" class="purple">Jugar Arena</button>
+            </div>
+            <div class="card">
+              <h3>💎 Caza de Gemas</h3>
+              <p style="color: var(--muted);">2–8 jugadores. Control táctil/joystick, gemas doradas, robo por choque y 45s.</p>
+              <button onclick="switchGame('gems')" class="success">Jugar Gemas</button>
+            </div>
+            <div class="card">
+              <h3>☄️ Cometa Caos</h3>
+              <p style="color: var(--muted);">2–8 jugadores. Cruceta + pulso repulsor para desviar el cometa y anotar.</p>
+              <button onclick="switchGame('comet')" class="pink">Jugar Cometa</button>
+            </div>
+          </div>
+
+          <hr style="border-color: var(--panel-light); margin: 20px 0;" />
+          <h3>Banco de Preguntas de Trivia (<span id="q-count">0</span>)</h3>
+          <input id="new-q-text" type="text" placeholder="Pregunta (ej. ¿Capital de Colombia?)" />
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <input id="new-q-a" type="text" placeholder="Opción A" />
+            <input id="new-q-b" type="text" placeholder="Opción B" />
+            <input id="new-q-c" type="text" placeholder="Opción C" />
+            <input id="new-q-d" type="text" placeholder="Opción D" />
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <select id="new-q-correct" style="width: auto; margin: 0;">
+              <option value="0">Correcta: A</option>
+              <option value="1">Correcta: B</option>
+              <option value="2">Correcta: C</option>
+              <option value="3">Correcta: D</option>
+            </select>
+            <button onclick="addCustomQuestion()" class="success">Agregar Pregunta</button>
+          </div>
+        </section>
+
+        <!-- PONG -->
+        <section id="host-pong" class="hidden" style="text-align: center;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <h2 style="margin: 0;">Pong Multijugador</h2>
+            <div style="font-size: 1.4rem; font-weight: 900;">
+              <span id="pong-p1-name">J1</span> <span id="pong-score-1" style="color: var(--accent);">0</span>
+              -
+              <span id="pong-score-2" style="color: var(--green);">0</span> <span id="pong-p2-name">J2</span>
+            </div>
+            <button onclick="resetPong()" class="secondary">Reiniciar</button>
+          </div>
+          <canvas id="pong-canvas" width="720" height="450"></canvas>
+          <p style="color: var(--muted); margin-top: 10px;">PC prueba: W/S (J1) y Flechas ↑/↓ (J2).</p>
+        </section>
+
+        <!-- TRIVIA -->
+        <section id="host-trivia" class="hidden">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 style="margin: 0;">Trivia de Fiesta</h2>
+            <span id="trivia-timer" class="badge warn" style="font-size: 1.1rem;">15s</span>
+          </div>
+          <div id="trivia-stage" style="margin-top: 16px;">
+            <h3 id="trivia-question" style="font-size: 1.5rem;">Listo para comenzar</h3>
+            <div id="trivia-options" class="trivia-options hidden">
+              <div id="opt-box-0" class="opt-box opt-A">A</div>
+              <div id="opt-box-1" class="opt-box opt-B">B</div>
+              <div id="opt-box-2" class="opt-box opt-C">C</div>
+              <div id="opt-box-3" class="opt-box opt-D">D</div>
+            </div>
+            <div id="trivia-podium" class="podium hidden"></div>
+          </div>
+          <div style="margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <button id="btn-trivia-next" onclick="nextTriviaQuestion()" class="success">Iniciar Trivia</button>
+            <button onclick="resetTrivia()" class="secondary">Reiniciar Partida</button>
+            <span id="trivia-answers-count" class="badge" style="align-self: center;">0 / 0 respuestas</span>
+          </div>
+        </section>
+
+        <!-- ARENA DE CHOQUE -->
+        <section id="host-arena" class="hidden" style="text-align: center;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <h2 style="margin: 0;">💥 Arena de Choque</h2>
+            <span id="arena-timer" class="badge warn" style="font-size: 1.15rem;">60s</span>
+            <div style="display: flex; gap: 8px;">
+              <button id="btn-arena-start" onclick="startArenaRound()" class="success">Iniciar Ronda</button>
+              <button onclick="resetArena()" class="secondary">Revancha</button>
+            </div>
+          </div>
+          <div class="party-layout">
+            <div>
+              <canvas id="arena-canvas" class="game-canvas-box" width="600" height="600"></canvas>
+              <p style="color: var(--muted); font-size: 0.88rem; margin-top: 8px;">PC prueba: A/D + Espacio Turbo (J1) | ←/→ + Enter Turbo (J2).</p>
+            </div>
+            <aside class="party-scoreboard">
+              <h3 style="margin-bottom: 8px; font-size: 1rem;">Marcador en Vivo</h3>
+              <div id="arena-score-list"></div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- JUEGO NUEVO 1: CAZA DE GEMAS (Touchpad / Joystick) -->
+        <section id="host-gems" class="hidden" style="text-align: center;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <h2 style="margin: 0;">💎 Caza de Gemas</h2>
+            <span id="gems-timer" class="badge warn" style="font-size: 1.15rem;">45s</span>
+            <div style="display: flex; gap: 8px;">
+              <button id="btn-gems-start" onclick="startGemsRound()" class="success">Iniciar Ronda</button>
+              <button onclick="resetGems()" class="secondary">Revancha</button>
+            </div>
+          </div>
+          <div class="party-layout">
+            <div>
+              <canvas id="gems-canvas" class="game-canvas-box" width="640" height="480"></canvas>
+              <p style="color: var(--muted); font-size: 0.88rem; margin-top: 8px;">
+                Recoge gemas normales (+10) y doradas (+30). Choca a rivales para robarles gemas.
+              </p>
+            </div>
+            <aside class="party-scoreboard">
+              <h3 style="margin-bottom: 8px; font-size: 1rem;">Podio / Marcador</h3>
+              <div id="gems-score-list"></div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- JUEGO NUEVO 2: COMETA CAOS (Cruceta + Pulso Repulsor) -->
+        <section id="host-comet" class="hidden" style="text-align: center;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <h2 style="margin: 0;">☄️ Cometa Caos</h2>
+            <span id="comet-timer" class="badge warn" style="font-size: 1.15rem;">50s</span>
+            <div style="display: flex; gap: 8px;">
+              <button id="btn-comet-start" onclick="startCometRound()" class="pink">Iniciar Ronda</button>
+              <button onclick="resetComet()" class="secondary">Revancha</button>
+            </div>
+          </div>
+          <div class="party-layout">
+            <div>
+              <canvas id="comet-canvas" class="game-canvas-box" width="640" height="480"></canvas>
+              <p style="color: var(--muted); font-size: 0.88rem; margin-top: 8px;">
+                Usa el Pulso Repulsor para lanzar el cometa contra los aros de colores y multiplicar puntos.
+              </p>
+            </div>
+            <aside class="party-scoreboard">
+              <h3 style="margin-bottom: 8px; font-size: 1rem;">Clasificación</h3>
+              <div id="comet-score-list"></div>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= VISTA 3: MANDO (MÓVIL) ================= -->
+  <div id="controller-view" class="hidden">
+    <div id="ctrl-join-card" class="card" style="margin: auto; width: 100%; max-width: 400px;">
+      <h2>Unirse como Mando</h2>
+      <label>Código de Sala</label>
+      <input id="ctrl-room-input" type="text" maxlength="6" placeholder="Ej: AB12" style="text-transform: uppercase; font-weight: 800; letter-spacing: 3px;" />
+      <label>Tu Nombre</label>
+      <input id="ctrl-name-input" type="text" maxlength="16" placeholder="Jugador" />
+      <button onclick="connectController()" class="success" style="width: 100%;">Conectar</button>
+      <div style="margin-top: 12px; text-align: center;">
+        <span id="ctrl-conn-status" class="badge">Desconectado</span>
+      </div>
+    </div>
+
+    <div id="ctrl-active-ui" class="hidden" style="display: flex; flex-direction: column; height: 100%; gap: 10px;">
+      <div class="card" style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span id="ctrl-color-indicator" class="color-dot" style="width: 16px; height: 16px; background: #38bdf8;"></span>
+          <div>
+            <strong id="ctrl-player-label">Jugador</strong>
+            <div id="ctrl-role-label" style="font-size: 0.8rem; color: var(--muted);">Esperando juego...</div>
+          </div>
+        </div>
+        <span id="ctrl-live-badge" class="badge ok">Conectado</span>
+      </div>
+
+      <!-- UI 1: Lobby -->
+      <div id="ctrl-ui-lobby" class="card" style="flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;">
+        <div>
+          <h2>¡Estás dentro!</h2>
+          <p style="color: var(--muted);">El mando cambiará automáticamente al iniciar un juego.</p>
+        </div>
+      </div>
+
+      <!-- UI 2: Pong -->
+      <div id="ctrl-ui-pong" class="ctrl-pad-pong hidden">
+        <button id="btn-pong-up" class="ctrl-btn-big" style="background: var(--accent);">▲ ARRIBA</button>
+        <button id="btn-pong-down" class="ctrl-btn-big" style="background: var(--panel-light);">▼ ABAJO</button>
+      </div>
+
+      <!-- UI 3: Trivia -->
+      <div id="ctrl-ui-trivia" class="ctrl-pad-trivia hidden">
+        <button class="ctrl-trivia-btn btn-A" onclick="sendTriviaAnswer(0)">A</button>
+        <button class="ctrl-trivia-btn btn-B" onclick="sendTriviaAnswer(1)">B</button>
+        <button class="ctrl-trivia-btn btn-C" onclick="sendTriviaAnswer(2)">C</button>
+        <button class="ctrl-trivia-btn btn-D" onclick="sendTriviaAnswer(3)">D</button>
+      </div>
+
+      <!-- UI 4: Arena Choque -->
+      <div id="ctrl-ui-arena" class="ctrl-pad-arena hidden">
+        <button id="btn-arena-left" class="ctrl-arena-btn btn-arena-left">◀<small style="font-size:0.85rem">IZQUIERDA</small></button>
+        <button id="btn-arena-right" class="ctrl-arena-btn btn-arena-right">▶<small style="font-size:0.85rem">DERECHA</small></button>
+        <button id="btn-arena-turbo" class="ctrl-arena-btn btn-arena-turbo">⚡ TURBO</button>
+      </div>
+
+      <!-- UI 5: Touchpad (Caza de Gemas) -->
+      <div id="ctrl-ui-touchpad" class="ctrl-touchpad hidden">
+        <div id="touch-knob" class="touch-knob"></div>
+        <div style="font-size: 1.4rem; font-weight: 900; color: var(--accent);">👆 ARRASTRA PARA MOVERTE</div>
+        <small style="color: var(--muted);">Pantalla táctil sin scroll</small>
+      </div>
+
+      <!-- UI 6: Cruceta + Acción (Cometa Caos) -->
+      <div id="ctrl-ui-dpad_action" class="ctrl-pad-dpad hidden">
+        <button id="dpad-up" class="dpad-btn dpad-up">▲</button>
+        <button id="dpad-left" class="dpad-btn dpad-left">◀</button>
+        <div class="dpad-btn dpad-center">D-PAD</div>
+        <button id="dpad-right" class="dpad-btn dpad-right">▶</button>
+        <button id="dpad-action" class="dpad-btn dpad-action">💥 PULSO REPULSOR</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ============================================================
+       MOTOR DE SONIDO RETRO (WEB AUDIO API - SIN ARCHIVOS EXTERNOS)
+       ============================================================ */
+    const RetroAudio = {
+      ctx: null,
+      enabled: true,
+      ensureCtx() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      },
+      tone(freq, dur = 0.09, type = "square", gainVal = 0.08, slideTo = null) {
+        const ctx = this.ensureCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+        gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      },
+      hit() { this.tone(170, 0.11, "sawtooth", 0.1, 70); },
+      gem() { this.tone(660, 0.08, "triangle", 0.1, 1180); },
+      score() { this.tone(523, 0.09, "square", 0.08, 784); },
+      pulse() { this.tone(300, 0.16, "sine", 0.12, 95); },
+      win() {
+        [523, 659, 784, 1046].forEach((f, i) => {
+          setTimeout(() => this.tone(f, 0.15, "square", 0.08), i * 95);
+        });
+      }
+    };
+
+    function toggleSound() {
+      RetroAudio.enabled = !RetroAudio.enabled;
+      document.getElementById("btn-sound-toggle").textContent = RetroAudio.enabled ? "🔊 SFX ON" : "🔇 SFX OFF";
+    }
+
+    function vibrateDevice(ms = 25) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(ms); } catch (_) {}
+      }
+    }
+
+    /* ============================================================
+       ARQUITECTURA P2P ORDENADA:
+       - Host -> Mando: { type: "ui_mode", mode, game, role, color }
+       - Mando -> Host: { type: "input", game, payload }
+       ============================================================ */
+    const PEER_PREFIX = "airclone-p2p-";
+    const PLAYER_COLORS = ["#38bdf8", "#22c55e", "#ef4444", "#eab308", "#a855f7", "#f97316", "#ec4899", "#14b8a6"];
+
+    let peer = null;
+    let roomCode = "";
+    let currentGame = "lobby";
+    const players = new Map();
+
+    let hostConn = null;
+    let myAnswerLocked = false;
+    let reconnectTimer = null;
+
+    const GAME_UI_MODES = {
+      lobby: "lobby",
+      pong: "pong",
+      trivia: "trivia",
+      arena: "arena",
+      gems: "touchpad",
+      comet: "dpad_action"
+    };
+
+    const triviaQuestions = [
+      { q: "¿Cuál es el planeta más grande del sistema solar?", opts: ["Tierra", "Júpiter", "Marte", "Saturno"], ans: 1 },
+      { q: "¿En qué año llegó el ser humano a la Luna por primera vez?", opts: ["1965", "1969", "1972", "1959"], ans: 1 },
+      { q: "¿Cuál es el idioma con más hablantes nativos en el mundo?", opts: ["Inglés", "Español", "Chino mandarín", "Hindi"], ans: 2 },
+      { q: "¿Qué videojuego popular usa bloques y Creepers?", opts: ["Terraria", "Roblox", "Minecraft", "Fortnite"], ans: 2 },
+      { q: "¿Cuántos lados tiene un hexágono?", opts: ["5", "6", "7", "8"], ans: 1 },
+      { q: "¿Cuál es el océano más grande de la Tierra?", opts: ["Atlántico", "Índico", "Ártico", "Pacífico"], ans: 3 }
+    ];
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get("room");
+      const urlMode = params.get("mode");
+      if (urlRoom) openControllerSetup(urlRoom);
+      else if (urlMode === "host") startHostMode();
+      else if (urlMode === "controller") openControllerSetup();
+      updateQuestionCount();
+    });
+
+    function showOnly(id) {
+      ["landing-view", "host-view", "controller-view"].forEach(v => {
+        document.getElementById(v).classList.toggle("hidden", v !== id);
+      });
+    }
+
+    function openLocalTest() {
+      startHostMode();
+      setTimeout(() => openControllerTab(), 600);
+    }
+
+    function openControllerTab() {
+      const url = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+      window.open(url, "_blank");
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    /* ================= HOST ================= */
+    function startHostMode() {
+      document.body.classList.remove("controller-active");
+      showOnly("host-view");
+      roomCode = generateRoomCode();
+      document.getElementById("room-code-display").textContent = roomCode;
+
+      const joinUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+      document.getElementById("join-url-display").textContent = joinUrl;
+      const qrContainer = document.getElementById("qrcode");
+      qrContainer.innerHTML = "";
+      new QRCode(qrContainer, { text: joinUrl, width: 160, height: 160 });
+
+      setHostStatus("Conectando a PeerJS...", "warn");
+      peer = new Peer(PEER_PREFIX + roomCode);
+      peer.on("open", () => setHostStatus("Sala lista (P2P activo)", "ok"));
+      peer.on("connection", (conn) => handleIncomingPlayer(conn));
+      peer.on("error", (err) => setHostStatus("Error: " + err.type, "err"));
+
+      initSharedKeyboard();
+      requestAnimationFrame(mainGameLoop);
+    }
+
+    function setHostStatus(text, type) {
+      const el = document.getElementById("host-conn-status");
+      el.textContent = text;
+      el.className = "badge " + type;
+    }
+
+    function handleIncomingPlayer(conn) {
+      conn.on("data", (data) => {
+        if (!data || typeof data !== "object") return;
+
+        if (data.type === "join") {
+          const color = PLAYER_COLORS[players.size % PLAYER_COLORS.length];
+          const p = {
+            id: conn.peer,
+            name: (data.name || "Jugador").slice(0, 16),
+            conn,
+            score: 0,
+            role: "spectator",
+            color,
+            pongDir: 0,
+            arenaInput: { left: false, right: false, turbo: false },
+            touchVec: { x: 0, y: 0, active: false },
+            dpad: { up: false, down: false, left: false, right: false },
+            pulseQueued: false
+          };
+          players.set(conn.peer, p);
+          reassignRoles();
+          renderPlayerList();
+          sendUiModeToPlayer(p);
+          if (currentGame === "arena") syncArenaVehicles();
+          if (currentGame === "gems") syncGemsHunters();
+          if (currentGame === "comet") syncCometStrikers();
+        }
+
+        if (data.type === "input") {
+          const p = players.get(conn.peer);
+          if (!p) return;
+          const payload = data.payload || {};
+
+          if (data.game === "pong") p.pongDir = payload.dir || 0;
+          if (data.game === "arena") p.arenaInput = { left: !!payload.left, right: !!payload.right, turbo: !!payload.turbo };
+          if (data.game === "gems") p.touchVec = { x: payload.x || 0, y: payload.y || 0, active: !!payload.active };
+          if (data.game === "comet") {
+            if (payload.kind === "dpad") p.dpad = { up: !!payload.up, down: !!payload.down, left: !!payload.left, right: !!payload.right };
+            if (payload.kind === "pulse") p.pulseQueued = true;
+          }
+          if (data.game === "trivia") handleTriviaAnswer(conn.peer, payload.index);
+        }
+      });
+
+      conn.on("close", () => {
+        players.delete(conn.peer);
+        arena.vehicles.delete(conn.peer);
+        gems.hunters.delete(conn.peer);
+        comet.strikers.delete(conn.peer);
+        reassignRoles();
+        renderPlayerList();
+      });
+    }
+
+    function sendUiModeToPlayer(p) {
+      if (p.conn && p.conn.open) {
+        p.conn.send({
+          type: "ui_mode",
+          mode: GAME_UI_MODES[currentGame] || "lobby",
+          game: currentGame,
+          role: p.role,
+          color: p.color
+        });
+      }
+    }
+
+    function broadcastUiMode() {
+      for (const p of players.values()) sendUiModeToPlayer(p);
+    }
+
+    function reassignRoles() {
+      let idx = 0;
+      for (const p of players.values()) {
+        p.role = idx === 0 ? "p1" : idx === 1 ? "p2" : "spectator";
+        sendUiModeToPlayer(p);
+        idx++;
+      }
+      const arr = Array.from(players.values());
+      document.getElementById("pong-p1-name").textContent = arr[0]?.name || "J1";
+      document.getElementById("pong-p2-name").textContent = arr[1]?.name || "J2";
+    }
+
+    function renderPlayerList() {
+      const list = document.getElementById("player-list");
+      document.getElementById("player-count").textContent = players.size;
+      if (players.size === 0) {
+        list.innerHTML = `<li style="color: var(--muted); font-size: 0.9rem;">Esperando jugadores...</li>`;
+        return;
+      }
+      list.innerHTML = "";
+      for (const p of players.values()) {
+        const li = document.createElement("li");
+        li.className = "player-item";
+        const roleLabel = p.role === "p1" ? "J1" : p.role === "p2" ? "J2" : "Esp.";
+        li.innerHTML = `<span><span class="color-dot" style="background:${p.color}"></span><strong>${p.name}</strong> <small style="color:var(--muted)">(${roleLabel})</small></span><span class="badge ok">${p.score} pts</span>`;
+        list.appendChild(li);
+      }
+    }
+
+    function switchGame(game) {
+      currentGame = game;
+      ["lobby", "pong", "trivia", "arena", "gems", "comet"].forEach(g => {
+        document.getElementById("host-" + g).classList.toggle("hidden", g !== game);
+      });
+      broadcastUiMode();
+      if (game === "pong") resetPong();
+      if (game === "trivia") resetTrivia();
+      if (game === "arena") resetArena();
+      if (game === "gems") resetGems();
+      if (game === "comet") resetComet();
+    }
+
+    /* ================= TECLADO PC & LOOP ================= */
+    const keys = {};
+    function initSharedKeyboard() {
+      window.addEventListener("keydown", e => {
+        keys[e.key] = true;
+        if ([" ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) && currentGame !== "lobby") {
+          e.preventDefault();
+        }
+      });
+      window.addEventListener("keyup", e => keys[e.key] = false);
+    }
+
+    function mainGameLoop() {
+      if (currentGame === "pong") stepAndDrawPong();
+      if (currentGame === "arena") stepAndDrawArena();
+      if (currentGame === "gems") stepAndDrawGems();
+      if (currentGame === "comet") stepAndDrawComet();
+      requestAnimationFrame(mainGameLoop);
+    }
+
+    /* ================= PONG ================= */
+    const pongCanvas = document.getElementById("pong-canvas");
+    const pongCtx = pongCanvas.getContext("2d");
+    const pong = { ballX: 360, ballY: 225, vx: 4.8, vy: 3.5, r: 9, p1Y: 180, p2Y: 180, padW: 14, padH: 90, padSpeed: 6.5, s1: 0, s2: 0 };
+
+    function resetPong() {
+      pong.s1 = 0; pong.s2 = 0; pong.p1Y = 180; pong.p2Y = 180; resetBall(); updatePongScore();
+    }
+    function resetBall() {
+      pong.ballX = pongCanvas.width / 2; pong.ballY = pongCanvas.height / 2;
+      pong.vx = (Math.random() > 0.5 ? 1 : -1) * 5; pong.vy = (Math.random() * 2 - 1) * 4;
+    }
+    function updatePongScore() {
+      document.getElementById("pong-score-1").textContent = pong.s1;
+      document.getElementById("pong-score-2").textContent = pong.s2;
+    }
+    function stepAndDrawPong() {
+      const arr = Array.from(players.values());
+      let d1 = arr[0]?.pongDir || 0, d2 = arr[1]?.pongDir || 0;
+      if (keys["w"] || keys["W"]) d1 = -1; if (keys["s"] || keys["S"]) d1 = 1;
+      if (keys["ArrowUp"]) d2 = -1; if (keys["ArrowDown"]) d2 = 1;
+      pong.p1Y = Math.max(0, Math.min(pongCanvas.height - pong.padH, pong.p1Y + d1 * pong.padSpeed));
+      pong.p2Y = Math.max(0, Math.min(pongCanvas.height - pong.padH, pong.p2Y + d2 * pong.padSpeed));
+      pong.ballX += pong.vx; pong.ballY += pong.vy;
+      if (pong.ballY - pong.r <= 0 || pong.ballY + pong.r >= pongCanvas.height) { pong.vy *= -1; RetroAudio.hit(); }
+      if (pong.ballX - pong.r <= 38 && pong.ballY >= pong.p1Y && pong.ballY <= pong.p1Y + pong.padH && pong.vx < 0) { pong.vx = Math.abs(pong.vx) * 1.04; RetroAudio.hit(); }
+      if (pong.ballX + pong.r >= pongCanvas.width - 38 && pong.ballY >= pong.p2Y && pong.ballY <= pong.p2Y + pong.padH && pong.vx > 0) { pong.vx = -Math.abs(pong.vx) * 1.04; RetroAudio.hit(); }
+      if (pong.ballX < 0) { pong.s2++; updatePongScore(); resetBall(); RetroAudio.score(); }
+      if (pong.ballX > pongCanvas.width) { pong.s1++; updatePongScore(); resetBall(); RetroAudio.score(); }
+
+      pongCtx.fillStyle = "#020617"; pongCtx.fillRect(0, 0, pongCanvas.width, pongCanvas.height);
+      pongCtx.fillStyle = "#38bdf8"; pongCtx.fillRect(24, pong.p1Y, pong.padW, pong.padH);
+      pongCtx.fillStyle = "#22c55e"; pongCtx.fillRect(pongCanvas.width - 38, pong.p2Y, pong.padW, pong.padH);
+      pongCtx.fillStyle = "#f8fafc"; pongCtx.beginPath(); pongCtx.arc(pong.ballX, pong.ballY, pong.r, 0, Math.PI * 2); pongCtx.fill();
+    }
+
+    /* ================= TRIVIA ================= */
+    let triviaIndex = -1, triviaTimerVal = 15, triviaInterval = null, currentAnswers = new Map();
+    function updateQuestionCount() { document.getElementById("q-count").textContent = triviaQuestions.length; }
+    function addCustomQuestion() {
+      const q = document.getElementById("new-q-text").value.trim();
+      const opts = ["new-q-a", "new-q-b", "new-q-c", "new-q-d"].map(id => document.getElementById(id).value.trim());
+      const ans = parseInt(document.getElementById("new-q-correct").value, 10);
+      if (!q || opts.some(o => !o)) return alert("Completa la pregunta y las 4 opciones.");
+      triviaQuestions.push({ q, opts, ans });
+      updateQuestionCount();
+      ["new-q-text", "new-q-a", "new-q-b", "new-q-c", "new-q-d"].forEach(id => document.getElementById(id).value = "");
+    }
+    function resetTrivia() {
+      clearInterval(triviaInterval); triviaIndex = -1; currentAnswers.clear();
+      for (const p of players.values()) p.score = 0;
+      renderPlayerList();
+      document.getElementById("trivia-question").textContent = "Listo para comenzar";
+      document.getElementById("trivia-options").classList.add("hidden");
+      document.getElementById("trivia-podium").classList.add("hidden");
+      document.getElementById("btn-trivia-next").textContent = "Iniciar Trivia";
+      document.getElementById("trivia-answers-count").textContent = `0 / ${players.size} respuestas`;
+    }
+    function nextTriviaQuestion() {
+      clearInterval(triviaInterval); triviaIndex++; currentAnswers.clear();
+      if (triviaIndex >= triviaQuestions.length) {
+        RetroAudio.win();
+        document.getElementById("trivia-options").classList.add("hidden");
+        document.getElementById("trivia-question").textContent = "🏆 Podio Final";
+        const podium = document.getElementById("trivia-podium");
+        podium.classList.remove("hidden");
+        const sorted = Array.from(players.values()).sort((a, b) => b.score - a.score);
+        podium.innerHTML = sorted.map((p, i) => `<div class="podium-row"><span>${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i+1}`} ${p.name}</span><span>${p.score} pts</span></div>`).join("") || `<div class="podium-row">Sin jugadores</div>`;
+        return;
+      }
+      const item = triviaQuestions[triviaIndex];
+      document.getElementById("trivia-podium").classList.add("hidden");
+      document.getElementById("trivia-options").classList.remove("hidden");
+      document.getElementById("trivia-question").textContent = `${triviaIndex + 1}/${triviaQuestions.length}: ${item.q}`;
+      ["A", "B", "C", "D"].forEach((L, i) => {
+        const box = document.getElementById(`opt-box-${i}`);
+        box.textContent = `${L}: ${item.opts[i]}`; box.classList.remove("opt-correct");
+      });
+      triviaTimerVal = 15;
+      document.getElementById("trivia-timer").textContent = "15s";
+      document.getElementById("btn-trivia-next").textContent = "Revelar / Siguiente";
+      for (const p of players.values()) if (p.conn?.open) p.conn.send({ type: "trivia_round" });
+      triviaInterval = setInterval(() => {
+        triviaTimerVal--;
+        document.getElementById("trivia-timer").textContent = triviaTimerVal + "s";
+        if (triviaTimerVal <= 0) revealTriviaAnswer();
+      }, 1000);
+    }
+    function handleTriviaAnswer(peerId, idx) {
+      if (triviaIndex < 0 || triviaIndex >= triviaQuestions.length || currentAnswers.has(peerId)) return;
+      currentAnswers.set(peerId, idx);
+      document.getElementById("trivia-answers-count").textContent = `${currentAnswers.size} / ${players.size} respuestas`;
+      if (currentAnswers.size >= players.size && players.size > 0) revealTriviaAnswer();
+    }
+    function revealTriviaAnswer() {
+      clearInterval(triviaInterval);
+      const item = triviaQuestions[triviaIndex];
+      document.getElementById(`opt-box-${item.ans}`).classList.add("opt-correct");
+      RetroAudio.score();
+      for (const [peerId, ans] of currentAnswers.entries()) {
+        if (ans === item.ans) { const p = players.get(peerId); if (p) p.score += 100 + triviaTimerVal * 5; }
+      }
+      renderPlayerList();
+    }
+
+    /* ================= ARENA DE CHOQUE ================= */
+    const arenaCanvas = document.getElementById("arena-canvas");
+    const arenaCtx = arenaCanvas.getContext("2d");
+    const arena = { cx: 300, cy: 300, radius: 265, timeLeft: 60, running: false, winnerText: "", timerInterval: null, vehicles: new Map(), particles: [] };
+
+    function spawnParticles(list, x, y, color, count = 10, speed = 4) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const m = (0.3 + Math.random() * 0.9) * speed;
+        list.push({ x, y, vx: Math.cos(a) * m, vy: Math.sin(a) * m, life: 1, decay: 0.03 + Math.random() * 0.03, size: 2.5 + Math.random() * 3.5, color });
+      }
+    }
+
+    function syncArenaVehicles() {
+      const list = Array.from(players.values()).slice(0, 8);
+      arena.vehicles.clear();
+      if (list.length > 0) {
+        list.forEach((p, idx) => {
+          const a = (idx / list.length) * Math.PI * 2;
+          arena.vehicles.set(p.id, { id: p.id, name: p.name, color: p.color, x: arena.cx + Math.cos(a) * 150, y: arena.cy + Math.sin(a) * 150, vx: 0, vy: 0, angle: a + Math.PI, radius: 20, energy: 100, score: 0, isTurbo: false, cd: 0 });
+        });
+      } else {
+        ["PC-1", "PC-2"].forEach((name, idx) => {
+          const a = idx * Math.PI;
+          arena.vehicles.set("local-" + idx, { id: "local-" + idx, name, color: PLAYER_COLORS[idx * 2], x: arena.cx + Math.cos(a) * 150, y: arena.cy + Math.sin(a) * 150, vx: 0, vy: 0, angle: a + Math.PI, radius: 20, energy: 100, score: 0, isTurbo: false, cd: 0 });
+        });
+      }
+      renderScoreboard("arena-score-list", arena.vehicles);
+    }
+
+    function resetArena() {
+      clearInterval(arena.timerInterval); arena.running = false; arena.timeLeft = 60; arena.winnerText = ""; arena.particles = [];
+      syncArenaVehicles();
+      document.getElementById("arena-timer").textContent = "60s";
+      document.getElementById("btn-arena-start").disabled = false;
+      document.getElementById("btn-arena-start").textContent = "Iniciar Ronda";
+    }
+
+    function startArenaRound() {
+      resetArena(); arena.running = true;
+      document.getElementById("btn-arena-start").disabled = true;
+      document.getElementById("btn-arena-start").textContent = "En curso...";
+      arena.timerInterval = setInterval(() => {
+        arena.timeLeft--;
+        document.getElementById("arena-timer").textContent = arena.timeLeft + "s";
+        if (arena.timeLeft <= 0) {
+          clearInterval(arena.timerInterval); arena.running = false; RetroAudio.win();
+          const top = Array.from(arena.vehicles.values()).sort((a, b) => b.score - a.score)[0];
+          arena.winnerText = top ? `🏆 Ganador: ${top.name} (${top.score} pts)` : "Fin de ronda";
+          document.getElementById("btn-arena-start").disabled = false;
+          document.getElementById("btn-arena-start").textContent = "Revancha";
+        }
+      }, 1000);
+    }
+
+    function renderScoreboard(elId, mapObj) {
+      const el = document.getElementById(elId);
+      const sorted = Array.from(mapObj.values()).sort((a, b) => b.score - a.score);
+      el.innerHTML = sorted.map((v, i) => `<div class="party-score-row"><span><strong>${i+1}.</strong> <span class="color-dot" style="background:${v.color}"></span>${v.name}</span><strong style="color:var(--yellow)">${v.score}</strong></div>`).join("") || `<div style="color:var(--muted);font-size:0.85rem">Sin jugadores</div>`;
+    }
+
+    function stepAndDrawArena() {
+      const vehs = Array.from(arena.vehicles.values());
+      if (arena.running) {
+        let dirty = false;
+        vehs.forEach((v, idx) => {
+          const p = players.get(v.id);
+          let left = p?.arenaInput.left || false, right = p?.arenaInput.right || false, turbo = p?.arenaInput.turbo || false;
+          if (idx === 0) { if (keys["a"] || keys["A"]) left = true; if (keys["d"] || keys["D"]) right = true; if (keys[" "]) turbo = true; }
+          if (idx === 1) { if (keys["ArrowLeft"]) left = true; if (keys["ArrowRight"]) right = true; if (keys["Enter"]) turbo = true; }
+          if (left) v.angle -= 0.085; if (right) v.angle += 0.085;
+          v.isTurbo = turbo && v.energy > 4;
+          const accel = v.isTurbo ? 0.56 : 0.24;
+          v.energy = v.isTurbo ? Math.max(0, v.energy - 1.35) : Math.min(100, v.energy + 0.45);
+          v.vx = (v.vx + Math.cos(v.angle) * accel) * 0.962;
+          v.vy = (v.vy + Math.sin(v.angle) * accel) * 0.962;
+          const sp = Math.hypot(v.vx, v.vy), maxSp = v.isTurbo ? 9.5 : 5.4;
+          if (sp > maxSp) { v.vx = v.vx / sp * maxSp; v.vy = v.vy / sp * maxSp; }
+          v.x += v.vx; v.y += v.vy;
+          if (v.cd > 0) v.cd--;
+          const dx = v.x - arena.cx, dy = v.y - arena.cy, dist = Math.hypot(dx, dy), maxD = arena.radius - v.radius;
+          if (dist > maxD) {
+            const nx = dx / dist, ny = dy / dist, dot = v.vx * nx + v.vy * ny;
+            v.x = arena.cx + nx * maxD; v.y = arena.cy + ny * maxD;
+            v.vx = (v.vx - 2 * dot * nx) * 0.88; v.vy = (v.vy - 2 * dot * ny) * 0.88;
+            spawnParticles(arena.particles, v.x + nx * v.radius, v.y + ny * v.radius, v.color, 5, 3);
+          }
+        });
+
+        for (let i = 0; i < vehs.length; i++) {
+          for (let j = i + 1; j < vehs.length; j++) {
+            const a = vehs[i], b = vehs[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy), minD = a.radius + b.radius;
+            if (dist < minD && dist > 0.01) {
+              const nx = dx / dist, ny = dy / dist, ov = (minD - dist) / 2;
+              a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+              const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+              if (rel < 0) {
+                const imp = -2.12 * rel / 2;
+                a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
+                spawnParticles(arena.particles, (a.x + b.x) / 2, (a.y + b.y) / 2, "#fff", 10, 4.5);
+                RetroAudio.hit();
+                if (players.get(a.id)?.conn?.open) players.get(a.id).conn.send({ type: "vibrate", ms: 45 });
+                if (players.get(b.id)?.conn?.open) players.get(b.id).conn.send({ type: "vibrate", ms: 45 });
+                if (a.cd === 0 && b.cd === 0) {
+                  a.score += a.isTurbo ? 15 : 10; b.score += b.isTurbo ? 15 : 10;
+                  a.cd = b.cd = 14; dirty = true;
+                }
+              }
+            }
+          }
+        }
+        if (dirty) renderScoreboard("arena-score-list", arena.vehicles);
+      }
+
+      for (let i = arena.particles.length - 1; i >= 0; i--) {
+        const pt = arena.particles[i]; pt.x += pt.vx; pt.y += pt.vy; pt.life -= pt.decay;
+        if (pt.life <= 0) arena.particles.splice(i, 1);
+      }
+
+      arenaCtx.fillStyle = "#020617"; arenaCtx.fillRect(0, 0, arenaCanvas.width, arenaCanvas.height);
+      arenaCtx.fillStyle = "#1e293b"; arenaCtx.beginPath(); arenaCtx.arc(arena.cx, arena.cy, arena.radius, 0, Math.PI * 2); arenaCtx.fill();
+      arenaCtx.strokeStyle = "#38bdf8"; arenaCtx.lineWidth = 6; arenaCtx.stroke();
+      for (const pt of arena.particles) { arenaCtx.globalAlpha = Math.max(0, pt.life); arenaCtx.fillStyle = pt.color; arenaCtx.beginPath(); arenaCtx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); arenaCtx.fill(); }
+      arenaCtx.globalAlpha = 1;
+      for (const v of vehs) {
+        arenaCtx.fillStyle = v.color; arenaCtx.beginPath(); arenaCtx.arc(v.x, v.y, v.radius, 0, Math.PI * 2); arenaCtx.fill();
+        arenaCtx.strokeStyle = "#fff"; arenaCtx.lineWidth = 3; arenaCtx.stroke();
+        arenaCtx.fillStyle = "#facc15"; arenaCtx.fillRect(v.x - 18, v.y + v.radius + 5, 36 * (v.energy / 100), 5);
+        arenaCtx.fillStyle = "#fff"; arenaCtx.font = "bold 12px sans-serif"; arenaCtx.textAlign = "center"; arenaCtx.fillText(v.name, v.x, v.y - v.radius - 7);
+      }
+      if (!arena.running && arena.winnerText) {
+        arenaCtx.fillStyle = "rgba(15,23,42,0.88)"; arenaCtx.fillRect(60, 256, 480, 88);
+        arenaCtx.fillStyle = "#facc15"; arenaCtx.font = "bold 24px sans-serif"; arenaCtx.textAlign = "center"; arenaCtx.fillText(arena.winnerText, arena.cx, arena.cy + 8);
+      }
+    }
+
+    /* ================= JUEGO NUEVO 1: CAZA DE GEMAS (TOUCHPAD) ================= */
+    const gemsCanvas = document.getElementById("gems-canvas");
+    const gemsCtx = gemsCanvas.getContext("2d");
+    const gems = { timeLeft: 45, running: false, winnerText: "", timerInterval: null, hunters: new Map(), items: [], particles: [] };
+
+    function spawnGemItem(gold = false) {
+      gems.items.push({
+        x: 50 + Math.random() * (gemsCanvas.width - 100),
+        y: 50 + Math.random() * (gemsCanvas.height - 100),
+        r: gold ? 14 : 10,
+        gold,
+        value: gold ? 30 : 10
+      });
+    }
+
+    function syncGemsHunters() {
+      const list = Array.from(players.values()).slice(0, 8);
+      gems.hunters.clear();
+      if (list.length > 0) {
+        list.forEach((p, idx) => gems.hunters.set(p.id, { id: p.id, name: p.name, color: p.color, x: 120 + (idx % 4) * 130, y: 140 + Math.floor(idx / 4) * 180, r: 19, score: 0, cd: 0 }));
+      } else {
+        gems.hunters.set("local-0", { id: "local-0", name: "PC-1", color: "#38bdf8", x: 320, y: 240, r: 19, score: 0, cd: 0 });
+      }
+      renderScoreboard("gems-score-list", gems.hunters);
+    }
+
+    function resetGems() {
+      clearInterval(gems.timerInterval); gems.running = false; gems.timeLeft = 45; gems.winnerText = ""; gems.items = []; gems.particles = [];
+      syncGemsHunters();
+      for (let i = 0; i < 7; i++) spawnGemItem(i % 3 === 0);
+      document.getElementById("gems-timer").textContent = "45s";
+      document.getElementById("btn-gems-start").disabled = false;
+      document.getElementById("btn-gems-start").textContent = "Iniciar Ronda";
+    }
+
+    function startGemsRound() {
+      resetGems(); gems.running = true;
+      document.getElementById("btn-gems-start").disabled = true;
+      document.getElementById("btn-gems-start").textContent = "En curso...";
+      gems.timerInterval = setInterval(() => {
+        gems.timeLeft--;
+        document.getElementById("gems-timer").textContent = gems.timeLeft + "s";
+        if (gems.items.length < 6) spawnGemItem(Math.random() < 0.25);
+        if (gems.timeLeft <= 0) {
+          clearInterval(gems.timerInterval); gems.running = false; RetroAudio.win();
+          const top = Array.from(gems.hunters.values()).sort((a, b) => b.score - a.score)[0];
+          gems.winnerText = top ? `🏆 Ganador: ${top.name} (${top.score} pts)` : "Fin de ronda";
+          document.getElementById("btn-gems-start").disabled = false;
+          document.getElementById("btn-gems-start").textContent = "Revancha";
+        }
+      }, 1000);
+    }
+
+    function stepAndDrawGems() {
+      const hs = Array.from(gems.hunters.values());
+      if (gems.running) {
+        let dirty = false;
+        hs.forEach((h, idx) => {
+          const p = players.get(h.id);
+          let vx = 0, vy = 0;
+          if (p?.touchVec.active) { vx = p.touchVec.x * 5.6; vy = p.touchVec.y * 5.6; }
+          if (idx === 0) {
+            if (keys["a"] || keys["A"] || keys["ArrowLeft"]) vx -= 5;
+            if (keys["d"] || keys["D"] || keys["ArrowRight"]) vx += 5;
+            if (keys["w"] || keys["W"] || keys["ArrowUp"]) vy -= 5;
+            if (keys["s"] || keys["S"] || keys["ArrowDown"]) vy += 5;
+          }
+          h.x = Math.max(h.r, Math.min(gemsCanvas.width - h.r, h.x + vx));
+          h.y = Math.max(h.r, Math.min(gemsCanvas.height - h.r, h.y + vy));
+          if (h.cd > 0) h.cd--;
+
+          for (let i = gems.items.length - 1; i >= 0; i--) {
+            const it = gems.items[i];
+            if (Math.hypot(h.x - it.x, h.y - it.y) < h.r + it.r) {
+              h.score += it.value; dirty = true;
+              spawnParticles(gems.particles, it.x, it.y, it.gold ? "#facc15" : "#38bdf8", 12, 4);
+              RetroAudio.gem();
+              if (p?.conn?.open) p.conn.send({ type: "vibrate", ms: 20 });
+              gems.items.splice(i, 1);
+            }
+          }
+        });
+
+        for (let i = 0; i < hs.length; i++) {
+          for (let j = i + 1; j < hs.length; j++) {
+            const a = hs[i], b = hs[j];
+            if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r && a.cd === 0 && b.cd === 0) {
+              if (b.score >= 10) { b.score -= 10; a.score += 10; }
+              a.cd = b.cd = 35; dirty = true;
+              spawnParticles(gems.particles, (a.x + b.x) / 2, (a.y + b.y) / 2, "#fff", 10, 4);
+              RetroAudio.hit();
+            }
+          }
+        }
+        if (dirty) renderScoreboard("gems-score-list", gems.hunters);
+      }
+
+      for (let i = gems.particles.length - 1; i >= 0; i--) {
+        const pt = gems.particles[i]; pt.x += pt.vx; pt.y += pt.vy; pt.life -= pt.decay;
+        if (pt.life <= 0) gems.particles.splice(i, 1);
+      }
+
+      gemsCtx.fillStyle = "#020617"; gemsCtx.fillRect(0, 0, gemsCanvas.width, gemsCanvas.height);
+      for (const it of gems.items) {
+        gemsCtx.fillStyle = it.gold ? "#facc15" : "#38bdf8";
+        gemsCtx.beginPath(); gemsCtx.moveTo(it.x, it.y - it.r); gemsCtx.lineTo(it.x + it.r, it.y); gemsCtx.lineTo(it.x, it.y + it.r); gemsCtx.lineTo(it.x - it.r, it.y); gemsCtx.closePath(); gemsCtx.fill();
+      }
+      for (const pt of gems.particles) { gemsCtx.globalAlpha = Math.max(0, pt.life); gemsCtx.fillStyle = pt.color; gemsCtx.beginPath(); gemsCtx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); gemsCtx.fill(); }
+      gemsCtx.globalAlpha = 1;
+      for (const h of hs) {
+        gemsCtx.fillStyle = h.color; gemsCtx.beginPath(); gemsCtx.arc(h.x, h.y, h.r, 0, Math.PI * 2); gemsCtx.fill();
+        gemsCtx.strokeStyle = "#fff"; gemsCtx.lineWidth = 2.5; gemsCtx.stroke();
+        gemsCtx.fillStyle = "#fff"; gemsCtx.font = "bold 12px sans-serif"; gemsCtx.textAlign = "center"; gemsCtx.fillText(h.name, h.x, h.y - h.r - 6);
+      }
+      if (!gems.running && gems.winnerText) {
+        gemsCtx.fillStyle = "rgba(15,23,42,0.88)"; gemsCtx.fillRect(80, 196, 480, 88);
+        gemsCtx.fillStyle = "#4ade80"; gemsCtx.font = "bold 24px sans-serif"; gemsCtx.textAlign = "center"; gemsCtx.fillText(gems.winnerText, 320, 248);
+      }
+    }
+
+    /* ================= JUEGO NUEVO 2: COMETA CAOS (D-PAD + PULSO) ================= */
+    const cometCanvas = document.getElementById("comet-canvas");
+    const cometCtx = cometCanvas.getContext("2d");
+    const comet = { timeLeft: 50, running: false, winnerText: "", timerInterval: null, strikers: new Map(), ball: { x: 320, y: 240, vx: 4, vy: 3, r: 13, lastOwner: null }, pulses: [], particles: [] };
+
+    function syncCometStrikers() {
+      const list = Array.from(players.values()).slice(0, 8);
+      comet.strikers.clear();
+      if (list.length > 0) {
+        list.forEach((p, idx) => comet.strikers.set(p.id, { id: p.id, name: p.name, color: p.color, x: 110 + (idx % 4) * 140, y: 150 + Math.floor(idx / 4) * 180, r: 20, score: 0, cd: 0 }));
+      } else {
+        comet.strikers.set("local-0", { id: "local-0", name: "PC-1", color: "#ec4899", x: 200, y: 240, r: 20, score: 0, cd: 0 });
+      }
+      renderScoreboard("comet-score-list", comet.strikers);
+    }
+
+    function resetComet() {
+      clearInterval(comet.timerInterval); comet.running = false; comet.timeLeft = 50; comet.winnerText = ""; comet.pulses = []; comet.particles = [];
+      comet.ball = { x: 320, y: 240, vx: (Math.random() > 0.5 ? 1 : -1) * 4.5, vy: (Math.random() * 2 - 1) * 4, r: 13, lastOwner: null };
+      syncCometStrikers();
+      document.getElementById("comet-timer").textContent = "50s";
+      document.getElementById("btn-comet-start").disabled = false;
+      document.getElementById("btn-comet-start").textContent = "Iniciar Ronda";
+    }
+
+    function startCometRound() {
+      resetComet(); comet.running = true;
+      document.getElementById("btn-comet-start").disabled = true;
+      document.getElementById("btn-comet-start").textContent = "En curso...";
+      comet.timerInterval = setInterval(() => {
+        comet.timeLeft--;
+        document.getElementById("comet-timer").textContent = comet.timeLeft + "s";
+        if (comet.timeLeft <= 0) {
+          clearInterval(comet.timerInterval); comet.running = false; RetroAudio.win();
+          const top = Array.from(comet.strikers.values()).sort((a, b) => b.score - a.score)[0];
+          comet.winnerText = top ? `🏆 Ganador: ${top.name} (${top.score} pts)` : "Fin de ronda";
+          document.getElementById("btn-comet-start").disabled = false;
+          document.getElementById("btn-comet-start").textContent = "Revancha";
+        }
+      }, 1000);
+    }
+
+    function stepAndDrawComet() {
+      const sts = Array.from(comet.strikers.values());
+      const b = comet.ball;
+      if (comet.running) {
+        let dirty = false;
+        sts.forEach((s, idx) => {
+          const p = players.get(s.id);
+          let vx = 0, vy = 0;
+          if (p) {
+            if (p.dpad.left) vx -= 4.8; if (p.dpad.right) vx += 4.8;
+            if (p.dpad.up) vy -= 4.8; if (p.dpad.down) vy += 4.8;
+            if (p.pulseQueued) {
+              p.pulseQueued = false;
+              if (s.cd === 0) {
+                s.cd = 40;
+                comet.pulses.push({ x: s.x, y: s.y, r: 10, maxR: 95, color: s.color, ownerId: s.id });
+                RetroAudio.pulse();
+                if (p.conn?.open) p.conn.send({ type: "vibrate", ms: 35 });
+              }
+            }
+          }
+          if (idx === 0) {
+            if (keys["a"] || keys["A"] || keys["ArrowLeft"]) vx -= 4.8;
+            if (keys["d"] || keys["D"] || keys["ArrowRight"]) vx += 4.8;
+            if (keys["w"] || keys["W"] || keys["ArrowUp"]) vy -= 4.8;
+            if (keys["s"] || keys["S"] || keys["ArrowDown"]) vy += 4.8;
+            if (keys[" "]) { keys[" "] = false; comet.pulses.push({ x: s.x, y: s.y, r: 10, maxR: 95, color: s.color, ownerId: s.id }); RetroAudio.pulse(); }
+          }
+          s.x = Math.max(s.r, Math.min(cometCanvas.width - s.r, s.x + vx));
+          s.y = Math.max(s.r, Math.min(cometCanvas.height - s.r, s.y + vy));
+          if (s.cd > 0) s.cd--;
+        });
+
+        for (let i = comet.pulses.length - 1; i >= 0; i--) {
+          const pl = comet.pulses[i]; pl.r += 5.5;
+          const dx = b.x - pl.x, dy = b.y - pl.y, dist = Math.hypot(dx, dy);
+          if (dist < pl.r + b.r && dist > 0.1) {
+            b.vx = (dx / dist) * 9.5; b.vy = (dy / dist) * 9.5; b.lastOwner = pl.ownerId;
+            spawnParticles(comet.particles, b.x, b.y, pl.color, 10, 4.5);
+          }
+          if (pl.r >= pl.maxR) comet.pulses.splice(i, 1);
+        }
+
+        b.x += b.vx; b.y += b.vy; b.vx *= 0.992; b.vy *= 0.992;
+        if (b.x - b.r < 0 || b.x + b.r > cometCanvas.width) {
+          b.vx *= -1; b.x = Math.max(b.r, Math.min(cometCanvas.width - b.r, b.x));
+          if (b.lastOwner && comet.strikers.has(b.lastOwner)) { comet.strikers.get(b.lastOwner).score += 20; dirty = true; RetroAudio.score(); }
+        }
+        if (b.y - b.r < 0 || b.y + b.r > cometCanvas.height) {
+          b.vy *= -1; b.y = Math.max(b.r, Math.min(cometCanvas.height - b.r, b.y));
+          if (b.lastOwner && comet.strikers.has(b.lastOwner)) { comet.strikers.get(b.lastOwner).score += 20; dirty = true; RetroAudio.score(); }
+        }
+        if (dirty) renderScoreboard("comet-score-list", comet.strikers);
+      }
+
+      for (let i = comet.particles.length - 1; i >= 0; i--) {
+        const pt = comet.particles[i]; pt.x += pt.vx; pt.y += pt.vy; pt.life -= pt.decay;
+        if (pt.life <= 0) comet.particles.splice(i, 1);
+      }
+
+      cometCtx.fillStyle = "#020617"; cometCtx.fillRect(0, 0, cometCanvas.width, cometCanvas.height);
+      cometCtx.strokeStyle = "#ec4899"; cometCtx.lineWidth = 5; cometCtx.strokeRect(3, 3, cometCanvas.width - 6, cometCanvas.height - 6);
+      for (const pl of comet.pulses) { cometCtx.strokeStyle = pl.color; cometCtx.lineWidth = 3; cometCtx.beginPath(); cometCtx.arc(pl.x, pl.y, pl.r, 0, Math.PI * 2); cometCtx.stroke(); }
+      for (const pt of comet.particles) { cometCtx.globalAlpha = Math.max(0, pt.life); cometCtx.fillStyle = pt.color; cometCtx.beginPath(); cometCtx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); cometCtx.fill(); }
+      cometCtx.globalAlpha = 1;
+      cometCtx.fillStyle = "#facc15"; cometCtx.beginPath(); cometCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2); cometCtx.fill();
+      for (const s of sts) {
+        cometCtx.fillStyle = s.color; cometCtx.beginPath(); cometCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2); cometCtx.fill();
+        cometCtx.strokeStyle = "#fff"; cometCtx.lineWidth = 2.5; cometCtx.stroke();
+        cometCtx.fillStyle = "#fff"; cometCtx.font = "bold 12px sans-serif"; cometCtx.textAlign = "center"; cometCtx.fillText(s.name, s.x, s.y - s.r - 6);
+      }
+      if (!comet.running && comet.winnerText) {
+        cometCtx.fillStyle = "rgba(15,23,42,0.88)"; cometCtx.fillRect(80, 196, 480, 88);
+        cometCtx.fillStyle = "#f472b6"; cometCtx.font = "bold 24px sans-serif"; cometCtx.textAlign = "center"; cometCtx.fillText(comet.winnerText, 320, 248);
+      }
+    }
+
+    /* ================= MANDO (MÓVIL) ================= */
+    let activeCtrlGame = "lobby";
+    const arenaCtrl = { left: false, right: false, turbo: false };
+    const dpadCtrl = { up: false, down: false, left: false, right: false };
+
+    function openControllerSetup(prefillRoom = "") {
+      document.body.classList.add("controller-active");
+      showOnly("controller-view");
+      if (prefillRoom) document.getElementById("ctrl-room-input").value = prefillRoom.toUpperCase();
+      bindControllerInputs();
+    }
+
+    function setCtrlStatus(text, type) {
+      const el = document.getElementById("ctrl-conn-status");
+      const live = document.getElementById("ctrl-live-badge");
+      el.textContent = text; el.className = "badge " + type;
+      live.textContent = text; live.className = "badge " + type;
+    }
+
+    function connectController() {
+      const code = document.getElementById("ctrl-room-input").value.trim().toUpperCase();
+      const name = document.getElementById("ctrl-name-input").value.trim() || "Jugador";
+      if (code.length < 4) return alert("Ingresa el código de 4 caracteres.");
+      setCtrlStatus("Conectando...", "warn");
+      if (peer) peer.destroy();
+      peer = new Peer();
+      peer.on("open", () => {
+        hostConn = peer.connect(PEER_PREFIX + code);
+        hostConn.on("open", () => {
+          setCtrlStatus("Conectado", "ok");
+          document.getElementById("ctrl-join-card").classList.add("hidden");
+          document.getElementById("ctrl-active-ui").classList.remove("hidden");
+          document.getElementById("ctrl-player-label").textContent = name;
+          hostConn.send({ type: "join", name });
+        });
+        hostConn.on("data", (data) => {
+          if (data.type === "ui_mode") {
+            activeCtrlGame = data.game;
+            if (data.color) document.getElementById("ctrl-color-indicator").style.background = data.color;
+            document.getElementById("ctrl-role-label").textContent = `Modo: ${data.game.toUpperCase()}`;
+            ["lobby", "pong", "trivia", "arena", "touchpad", "dpad_action"].forEach(m => {
+              document.getElementById("ctrl-ui-" + m).classList.toggle("hidden", m !== data.mode);
+            });
+            if (data.mode === "trivia") resetTriviaButtons();
+          }
+          if (data.type === "trivia_round") resetTriviaButtons();
+          if (data.type === "vibrate") vibrateDevice(data.ms || 30);
+        });
+        hostConn.on("close", () => {
+          setCtrlStatus("Reconectando...", "warn");
+          clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectController, 2500);
+        });
+      });
+    }
+
+    function sendInput(game, payload) {
+      if (hostConn && hostConn.open) hostConn.send({ type: "input", game, payload });
+    }
+
+    function bindControllerInputs() {
+      // Pong
+      const attachPong = (id, dir) => {
+        const el = document.getElementById(id);
+        el.onpointerdown = (e) => { e.preventDefault(); vibrateDevice(15); sendInput("pong", { dir }); };
+        el.onpointerup = el.onpointercancel = el.onpointerleave = () => sendInput("pong", { dir: 0 });
+      };
+      attachPong("btn-pong-up", -1); attachPong("btn-pong-down", 1);
+
+      // Arena
+      const attachArena = (id, k) => {
+        const el = document.getElementById(id);
+        el.onpointerdown = (e) => { e.preventDefault(); arenaCtrl[k] = true; el.classList.add("active-press"); vibrateDevice(18); sendInput("arena", arenaCtrl); };
+        el.onpointerup = el.onpointercancel = el.onpointerleave = () => { arenaCtrl[k] = false; el.classList.remove("active-press"); sendInput("arena", arenaCtrl); };
+      };
+      attachArena("btn-arena-left", "left"); attachArena("btn-arena-right", "right"); attachArena("btn-arena-turbo", "turbo");
+
+      // Touchpad (Caza de Gemas)
+      const pad = document.getElementById("ctrl-ui-touchpad");
+      const knob = document.getElementById("touch-knob");
+      let origin = null;
+      pad.onpointerdown = (e) => {
+        e.preventDefault(); pad.setPointerCapture(e.pointerId);
+        const rect = pad.getBoundingClientRect();
+        origin = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        knob.style.display = "block"; knob.style.left = origin.x + "px"; knob.style.top = origin.y + "px";
+      };
+      pad.onpointermove = (e) => {
+        if (!origin) return;
+        const rect = pad.getBoundingClientRect();
+        const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+        const dx = cx - origin.x, dy = cy - origin.y, maxR = 65, dist = Math.hypot(dx, dy);
+        const nx = dist > 0 ? Math.max(-1, Math.min(1, dx / maxR)) : 0;
+        const ny = dist > 0 ? Math.max(-1, Math.min(1, dy / maxR)) : 0;
+        knob.style.left = (origin.x + nx * maxR) + "px"; knob.style.top = (origin.y + ny * maxR) + "px";
+        sendInput("gems", { x: nx, y: ny, active: true });
+      };
+      pad.onpointerup = pad.onpointercancel = () => {
+        origin = null; knob.style.display = "none"; sendInput("gems", { x: 0, y: 0, active: false });
+      };
+
+      // D-Pad + Pulso (Cometa Caos)
+      [["dpad-up", "up"], ["dpad-down", "down"], ["dpad-left", "left"], ["dpad-right", "right"]].forEach(([id, k]) => {
+        const el = document.getElementById(id);
+        el.onpointerdown = (e) => { e.preventDefault(); dpadCtrl[k] = true; el.classList.add("active-press"); vibrateDevice(15); sendInput("comet", { kind: "dpad", ...dpadCtrl }); };
+        el.onpointerup = el.onpointercancel = el.onpointerleave = () => { dpadCtrl[k] = false; el.classList.remove("active-press"); sendInput("comet", { kind: "dpad", ...dpadCtrl }); };
+      });
+      const pulseBtn = document.getElementById("dpad-action");
+      pulseBtn.onpointerdown = (e) => { e.preventDefault(); pulseBtn.classList.add("active-press"); vibrateDevice(40); sendInput("comet", { kind: "pulse" }); };
+      pulseBtn.onpointerup = pulseBtn.onpointercancel = pulseBtn.onpointerleave = () => pulseBtn.classList.remove("active-press");
+    }
+
+    function resetTriviaButtons() {
+      myAnswerLocked = false;
+      document.querySelectorAll(".ctrl-trivia-btn").forEach(b => { b.classList.remove("selected"); b.disabled = false; });
+    }
+    function sendTriviaAnswer(index) {
+      if (myAnswerLocked) return;
+      myAnswerLocked = true; vibrateDevice(25);
+      sendInput("trivia", { index });
+      document.querySelectorAll(".ctrl-trivia-btn").forEach((b, i) => { b.disabled = true; if (i === index) b.classList.add("selected"); });
+    }
+  </script>
+</body>
+</html>
